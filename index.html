@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Handwritten Tracking Number to Barcode Converter</title>
+
+<!-- External Libraries via CDN -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+        :root {
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #0f172a;
+            --border: #cbd5e1;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+color: var(--text);
+            padding: 2rem 1rem;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        h2 {
+            font-size: 1.25rem;
+            margin-bottom: 1rem;
+color: var(--text);
+        }
+
+        /* Tab Controls */
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 0.5rem;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+color: #64748b;
+            padding: 0.4rem 0.8rem;
+            font-size: 0.875rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        .tab-btn.active {
+            background-color: var(--primary);
+color: white;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Input Elements */
+canvas#drawCanvas {
+            border: 2px dashed var(--border);
+            border-radius: 6px;
+            cursor: crosshair;
+            touch-action: none;
+            background: #fff;
+            width: 100%;
+            height: 180px;
+        }
+
+        #videoContainer {
+            position: relative;
+            width: 100%;
+            height: 180px;
+            background: #000;
+            border-radius: 6px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .file-upload-box {
+            border: 2px dashed var(--border);
+            border-radius: 6px;
+            height: 180px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 1rem;
+            background: #fff;
+        }
+
+        .controls {
+            display: flex;
+            gap: 0.5rem;
+            margin-top: 0.75rem;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background-color: var(--primary);
+color: white;
+            border: none;
+            padding: 0.6rem 1rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+
+button:hover {
+            background-color: var(--primary-hover);
+        }
+
+button.secondary {
+            background-color: #64748b;
+        }
+
+button.secondary:hover {
+            background-color: #475569;
+        }
+
+        .input-group {
+            margin-bottom: 1rem;
+        }
+
+        label {
+            display: block;
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        input[type="text"], select {
+            width: 100%;
+            padding: 0.6rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+
+        #status {
+            font-size: 0.875rem;
+            margin-top: 0.5rem;
+color: #64748b;
+            min-height: 1.2rem;
+        }
+
+        .barcode-output {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 200px;
+            background: #fff;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 1.5rem;
+        }
+
+        #qrcode img, #qrcode canvas {
+            margin: 0 auto;
+        }
+
+        .actions {
+            margin-top: 1rem;
+            display: flex;
+            gap: 0.5rem;
+            justify-content: flex-end;
+        }
+</style>
+</head>
+<body>
+
+<div class="container">
+<!-- Panel 1: Input & Recognition -->
+<div class="card">
+<h2>1. Optical Input</h2>
+
+<div class="tabs">
+<button class="tab-btn active" onclick="switchTab('draw')">Draw</button>
+<button class="tab-btn" onclick="switchTab('camera')">Webcam</button>
+<button class="tab-btn" onclick="switchTab('file')">Upload File</button>
+</div>
+
+<!-- Draw Mode -->
+<div id="tab-draw" class="tab-content active">
+<canvas id="drawCanvas" width="400" height="180"></canvas>
+<div class="controls">
+<button onclick="clearCanvas()" class="secondary">Clear</button>
+<button onclick="recognizeText(canvas)">Recognize Text</button>
+</div>
+</div>
+
+<!-- Webcam Mode -->
+<div id="tab-camera" class="tab-content">
+<div id="videoContainer">
+<video id="webcam" autoplayplaysinline></video>
+</div>
+<div class="controls">
+<button id="toggleCamBtn" onclick="toggleCamera()">Start Camera</button>
+<button onclick="captureCamera()">Snap & OCR</button>
+</div>
+</div>
+
+<!-- File Upload Mode -->
+<div id="tab-file" class="tab-content">
+<div class="file-upload-box">
+<input type="file" id="imageInput" accept="image/*" onchange="previewFile(event)">
+<p style="margin-top: 0.5rem; font-size: 0.8rem; color: #64748b;">PNG, JPG, or JPEG images</p>
+</div>
+<div class="controls">
+<button onclick="processUploadedFile()">Process Image</button>
+</div>
+</div>
+
+<div id="status">Draw, snap, or upload a clear tracking number.</div>
+</div>
+
+<!-- Panel 2: Configuration & Verification -->
+<div class="card">
+<h2>2. Verify & Format</h2>
+
+<div class="input-group">
+<label for="trackingText">Tracking Code (Editable)</label>
+<input type="text" id="trackingText" value="TRK84920X" oninput="generateBarcode()">
+</div>
+
+<div class="input-group">
+<label for="symbology">Barcode Format</label>
+<select id="symbology" onchange="generateBarcode()">
+<option value="CODE128">Code 128 (Standard Logistics)</option>
+<option value="CODE39">Code 39 (Alphanumeric)</option>
+<option value="QR">QR Code (2D Matrix)</option>
+</select>
+</div>
+</div>
+
+<!-- Panel 3: Scannable Barcode Output -->
+<div class="card full-width">
+<h2>3. Generated Barcode</h2>
+<div class="barcode-output" id="outputContainer">
+<svg id="barcode1d"></svg>
+<div id="qrcode" style="display: none;"></div>
+</div>
+
+<div class="actions">
+<button onclick="printBarcode()" class="secondary">Print Label</button>
+</div>
+</div>
+</div>
+
+<script>
+    // Tab Switching Logic
+    let currentTab = 'draw';
+    function switchTab(tabName) {
+currentTab = tabName;
+document.querySelectorAll('.tab-btn').forEach(btn =>btn.classList.remove('active'));
+document.querySelectorAll('.tab-content').forEach(content =>content.classList.remove('active'));
+
+event.target.classList.add('active');
+        document.getElementById(`tab-${tabName}`).classList.add('active');
+
+        // Stop camera stream if switching away from camera tab
+        if (tabName !== 'camera' &&cameraStream) {
+stopCamera();
+        }
+    }
+
+    // Canvas Drawing Setup
+const canvas = document.getElementById('drawCanvas');
+constctx = canvas.getContext('2d');
+    let isDrawing = false;
+
+    function initCanvas() {
+ctx.fillStyle = "#ffffff";
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.lineWidth = 6;
+ctx.lineCap = 'round';
+ctx.lineJoin = 'round';
+ctx.strokeStyle = '#000000';
+    }
+initCanvas();
+
+    function getPos(e) {
+constrect = canvas.getBoundingClientRect();
+constclientX = e.touches ? e.touches[0].clientX : e.clientX;
+constclientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+            x: (clientX - rect.left) * (canvas.width / rect.width),
+            y: (clientY - rect.top) * (canvas.height / rect.height)
+        };
+    }
+
+    function startDrawing(e) {
+isDrawing = true;
+constpos = getPos(e);
+ctx.beginPath();
+ctx.moveTo(pos.x, pos.y);
+    }
+
+    function draw(e) {
+        if (!isDrawing) return;
+e.preventDefault();
+constpos = getPos(e);
+ctx.lineTo(pos.x, pos.y);
+ctx.stroke();
+    }
+
+    function stopDrawing() { isDrawing = false; }
+
+canvas.addEventListener('mousedown', startDrawing);
+canvas.addEventListener('mousemove', draw);
+canvas.addEventListener('mouseup', stopDrawing);
+canvas.addEventListener('mouseleave', stopDrawing);
+canvas.addEventListener('touchstart', startDrawing);
+canvas.addEventListener('touchmove', draw);
+canvas.addEventListener('touchend', stopDrawing);
+
+    function clearCanvas() {
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+document.getElementById('status').innerText = 'Canvas cleared.';
+    }
+
+    // Camera Stream Management
+    let cameraStream = null;
+const video = document.getElementById('webcam');
+
+async function toggleCamera() {
+        if (cameraStream) {
+stopCamera();
+        } else {
+            try {
+cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+                });
+video.srcObject = cameraStream;
+document.getElementById('toggleCamBtn').innerText = 'Stop Camera';
+document.getElementById('status').innerText = 'Camera feed active.';
+            } catch (err) {
+console.error(err);
+document.getElementById('status').innerText = 'Camera access denied or unavailable.';
+            }
+        }
+    }
+
+    function stopCamera() {
+        if (cameraStream) {
+cameraStream.getTracks().forEach(track =>track.stop());
+cameraStream = null;
+video.srcObject = null;
+document.getElementById('toggleCamBtn').innerText = 'Start Camera';
+        }
+    }
+
+    function captureCamera() {
+        if (!cameraStream) {
+document.getElementById('status').innerText = 'Please start the camera first.';
+            return;
+        }
+consttempCanvas = document.createElement('canvas');
+tempCanvas.width = video.videoWidth;
+tempCanvas.height = video.videoHeight;
+consttempCtx = tempCanvas.getContext('2d');
+tempCtx.drawImage(video, 0, 0);
+recognizeText(tempCanvas);
+    }
+
+    // File Upload Processing
+    let uploadedImageElement = null;
+
+    function previewFile(event) {
+const file = event.target.files[0];
+        if (file) {
+const reader = new FileReader();
+reader.onload = (e) => {
+constimg = new Image();
+img.src = e.target.result;
+img.onload = () => { uploadedImageElement = img; };
+            };
+reader.readAsDataURL(file);
+document.getElementById('status').innerText = 'Image loaded. Click Process Image.';
+        }
+    }
+
+    function processUploadedFile() {
+        if (uploadedImageElement) {
+recognizeText(uploadedImageElement);
+        } else {
+document.getElementById('status').innerText = 'Please select an image file first.';
+        }
+    }
+
+    // Core OCR Logic using Tesseract.js
+async function recognizeText(imageSource) {
+const status = document.getElementById('status');
+status.innerText = 'Processing OCR... Please wait.';
+
+        try {
+const worker = await Tesseract.createWorker('eng');
+
+            // Set whitelist parameter to strictly identify uppercase alphanumeric characters
+            await worker.setParameters({
+tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+            });
+
+const ret = await worker.recognize(imageSource);
+            await worker.terminate();
+
+constcleanText = ret.data.text.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+
+            if (cleanText) {
+document.getElementById('trackingText').value = cleanText;
+status.innerText = `Recognized: "${cleanText}" (${Math.round(ret.data.confidence)}% confidence)`;
+generateBarcode();
+            } else {
+status.innerText = 'No readable alphanumeric text detected.';
+            }
+        } catch (err) {
+console.error(err);
+status.innerText = 'OCR recognition error occurred.';
+        }
+    }
+
+    // Barcode Generator
+    function generateBarcode() {
+const text = document.getElementById('trackingText').value.trim().toUpperCase();
+constsymbology = document.getElementById('symbology').value;
+const barcode1d = document.getElementById('barcode1d');
+constqrcodeContainer = document.getElementById('qrcode');
+
+        if (!text) {
+            barcode1d.style.display = 'none';
+qrcodeContainer.style.display = 'none';
+            return;
+        }
+
+        if (symbology === 'QR') {
+            barcode1d.style.display = 'none';
+qrcodeContainer.style.display = 'block';
+qrcodeContainer.innerHTML = '';
+
+            new QRCode(qrcodeContainer, {
+                text: text,
+                width: 160,
+                height: 160,
+correctLevel: QRCode.CorrectLevel.H
+            });
+        } else {
+qrcodeContainer.style.display = 'none';
+            barcode1d.style.display = 'block';
+
+            try {
+JsBarcode("#barcode1d", text, {
+                    format: symbology,
+lineColor: "#000",
+                    width: 2,
+                    height: 80,
+displayValue: true,
+fontSize: 16,
+                    margin: 10
+                });
+            } catch (e) {
+console.error('Invalid character sequence for format:', e);
+            }
+        }
+    }
+
+    function printBarcode() {
+const content = document.getElementById('outputContainer').innerHTML;
+constprintWindow = window.open('', '', 'height=400,width=600');
+printWindow.document.write('<html><head><title>Print Barcode</title>');
+        printWindow.document.write('<style>body{display:flex;justify-content:center;align-items:center;height:100vh;margin:0;}</style>');
+printWindow.document.write('</head><body>');
+printWindow.document.write(content);
+printWindow.document.write('</body></html>');
+printWindow.document.close();
+printWindow.focus();
+setTimeout(() => { printWindow.print(); printWindow.close(); }, 250);
+    }
+
+    // Initialize initial view
+generateBarcode();
+</script>
+
+</body>
+</html>
